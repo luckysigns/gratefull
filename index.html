@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tended — a gratitude journal</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root{
+    --paper:#0b4e35;
+    --paper-deep:#09422d;
+    --ink:#f1ede0;
+    --ink-soft:#b9cbb4;
+    --card-ink:#263021;
+    --card-ink-soft:#6a7160;
+    --moss:#3bbd86;
+    --moss-deep:#2a9c6c;
+    --emerald:#0e7a4e;
+    --clay:#d8b24a;
+    --gold:#e6c25a;
+    --gold-deep:#9c7a16;
+    --line:#1d6e4e;
+    --line-dark:#ddd4bd;
+    --card:#f6f1e3;
+    --card-deep:#efe8d6;
+    --shadow:rgba(0,25,15,.3);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#0b4e35}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--paper);
+    background-image:radial-gradient(circle at 12% 8%,rgba(224,187,78,.10),transparent 42%),radial-gradient(circle at 88% 94%,rgba(59,189,134,.12),transparent 48%);
+    color:var(--ink);
+    font-family:ui-sans-serif,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .wrap{max-width:880px;margin:0 auto;padding:28px 20px 40px;background:var(--paper);min-height:100vh;display:flex;flex-direction:column}
+  #feed{flex:1 0 auto}
+
+  /* header */
+  header{text-align:center;padding:18px 0 10px}
+  .mark{
+    font-family:ui-sans-serif,-apple-system,"Segoe UI",sans-serif;
+    font-size:12px;letter-spacing:.44em;text-transform:uppercase;
+    color:var(--moss);font-weight:700;
+  }
+  h1{    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    font-size:clamp(40px,9vw,64px);
+    font-weight:400;letter-spacing:-.015em;line-height:.95;
+    margin:8px 0 6px;color:#f3efe0;
+  }
+  h1 em{font-style:italic;color:var(--gold)}
+  .tag{color:var(--ink-soft);font-size:15px;font-style:italic}
+  /* compose card */
+  .compose{
+    background:var(--card);
+    border:1px solid var(--line-dark);
+    border-radius:18px;
+    padding:22px 22px 18px;
+    margin:26px 0 18px;
+    box-shadow:0 14px 34px -22px var(--shadow);
+    position:relative;
+  }
+  .compose::before{
+    content:"";position:absolute;left:22px;right:22px;top:0;height:3px;
+    background:linear-gradient(90deg,var(--moss),var(--gold));
+    border-radius:3px;opacity:.7;
+  }
+  .compose-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .compose-head .today{font-size:20px;font-weight:600;color:var(--card-ink)}
+  .compose-head .sub{font-size:13px;color:var(--card-ink-soft);font-style:italic}
+
+  .row{display:flex;gap:10px;align-items:stretch;margin-bottom:10px}
+  textarea{
+    flex:1;resize:none;min-height:48px;
+    font-family:inherit;font-size:16px;line-height:1.45;color:var(--card-ink);
+    background:#fffefb;border:1px solid #d8cfb8;border-radius:12px;
+    padding:11px 14px;
+  }
+  textarea:focus{outline:2px solid var(--emerald);outline-offset:1px;background:#fff}
+  textarea::placeholder{color:#9c947f;font-style:italic}
+
+  .cat-pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+  .chip{
+    font-family:inherit;font-size:12.5px;letter-spacing:.02em;
+    border:1px solid #d8cfb8;background:#fbf8ef;color:var(--card-ink-soft);
+    padding:5px 12px;border-radius:999px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:6px;transition:all .15s;
+  }
+  .chip .dot{width:8px;height:8px;border-radius:50%}
+  .chip:hover{border-color:var(--emerald)}
+  .chip.on{background:var(--emerald);color:#fdfbf5;border-color:var(--emerald);font-weight:700}
+  .chip.on .dot{box-shadow:0 0 0 2px rgba(255,255,255,.6)}
+
+  .add-btn{
+    font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.01em;
+    background:var(--emerald);color:#fdfbf5;border:none;border-radius:12px;
+    padding:0 22px;cursor:pointer;transition:background .15s,transform .05s;
+    white-space:nowrap;
+  }
+  .add-btn:hover{background:var(--moss)}
+  .add-btn:active{transform:translateY(1px)}
+  .compose-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .count-note{font-size:13px;color:var(--card-ink-soft);font-style:italic}
+
+  /* category bar */
+  .catbar{margin:30px 0 8px}
+  .catbar-title{
+    font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--ink-soft);
+    margin-bottom:12px;font-weight:600;
+  }
+  .cats{display:flex;flex-wrap:wrap;gap:10px}
+  .cat-tile{
+    flex:1 1 130px;min-width:120px;
+    background:var(--card);border:1px solid var(--line-dark);border-radius:14px;
+    padding:13px 15px;cursor:pointer;text-align:left;
+    transition:transform .12s,box-shadow .12s,border-color .12s;
+    position:relative;overflow:hidden;
+  }
+  .cat-tile:hover{transform:translateY(-2px);box-shadow:0 12px 24px -18px var(--shadow)}
+  .cat-tile .bar{position:absolute;left:0;top:0;bottom:0;width:5px}
+  .cat-tile.active{border-color:var(--gold);box-shadow:0 12px 24px -16px var(--shadow)}
+  .cat-tile .nm{font-size:15px;font-weight:600;display:flex;align-items:center;gap:7px;color:var(--card-ink)}
+  .cat-tile .ct{font-size:30px;line-height:1;font-weight:400;margin-top:6px;color:var(--card-ink)}
+  .cat-tile .ct small{font-size:13px;color:var(--card-ink-soft);font-weight:400;font-style:italic}
+
+  /* toolbar */
+  .toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:30px 0 14px}
+  .filter-state{font-size:15px}
+  .filter-state b{font-weight:600}
+  .filter-state .clear{
+    font-family:inherit;font-size:13px;color:var(--clay);background:none;border:none;
+    cursor:pointer;text-decoration:underline;margin-left:8px;
+  }
+  .exports{display:flex;gap:8px;flex-wrap:wrap}
+  .ex{
+    font-family:inherit;font-size:13px;font-weight:600;color:var(--gold);
+    background:transparent;border:1.5px solid var(--gold);border-radius:999px;
+    padding:8px 16px;cursor:pointer;transition:all .15s;
+  }
+  .ex:hover{background:var(--gold);color:#06321f}
+
+  /* days / entries */
+  .day{margin:24px 0}
+  .day-head{
+    display:flex;align-items:baseline;gap:12px;
+    padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:14px;
+  }
+  .day-head .d-num{font-family:"Iowan Old Style",Georgia,serif;font-size:36px;font-weight:400;line-height:1;color:var(--gold-deep)}
+  .day-head .d-rest{display:flex;flex-direction:column}
+  .day-head .d-wk{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft)}
+  .day-head .d-mo{font-size:16px;font-weight:600}
+  .day-head .d-count{margin-left:auto;font-size:13px;font-style:italic;color:var(--ink-soft)}
+
+  .entry{
+    display:flex;gap:13px;padding:12px 4px;border-bottom:1px dashed var(--line);
+    align-items:flex-start;
+  }
+  .entry:last-child{border-bottom:none}
+  .entry .swatch{width:10px;height:10px;border-radius:50%;margin-top:8px;flex-shrink:0}
+  .entry .body{flex:1}
+  .entry .txt{font-size:18px;line-height:1.55;color:var(--ink)}
+  .entry .meta{font-size:12px;color:var(--ink-soft);margin-top:3px;letter-spacing:.02em}
+  .entry .meta .ctag{font-weight:600}
+  .entry .del{
+    opacity:0;font-family:inherit;font-size:12px;color:var(--clay);background:none;
+    border:none;cursor:pointer;padding:4px 6px;transition:opacity .15s;flex-shrink:0;
+  }
+  .entry:hover .del{opacity:1}
+
+  /* empty */
+  .empty{
+    text-align:center;padding:56px 20px;color:var(--ink-soft);
+  }
+  .empty .leaf{font-size:46px;display:block;margin-bottom:12px;opacity:.5}
+  .empty p{font-style:italic;font-size:17px}
+
+  /* toast */
+  .toast{
+    position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+    background:var(--moss-deep);color:#fbf8f1;padding:11px 20px;border-radius:999px;
+    font-size:14px;opacity:0;pointer-events:none;transition:all .25s;z-index:50;
+    box-shadow:0 10px 30px -10px rgba(0,0,0,.4);
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  footer{
+    text-align:center;margin-top:64px;padding-top:28px;
+    border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--ink-soft);letter-spacing:.04em;
+  }
+  footer .sprig{font-size:20px;display:block;margin-bottom:10px;opacity:.6;color:var(--emerald)}
+  footer .wordmark{
+    font-family:"Iowan Old Style",Georgia,serif;font-style:italic;font-size:16px;
+    color:var(--gold);margin-bottom:6px;letter-spacing:0;
+  }
+
+  @media (max-width:560px){
+    .row{flex-direction:column}
+    .add-btn{padding:12px}
+    .cat-tile{flex:1 1 calc(50% - 5px)}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark">Tended</div>
+    <h1>a <em>gratitude</em> journal</h1>
+    <p class="tag">Three a day keeps the heart in tune. More is welcome.</p>
+  </header>
+
+  <!-- compose -->
+  <section class="compose">
+    <div class="compose-head">
+      <span class="today" id="todayLabel">Today</span>
+      <span class="sub" id="todayProgress">nothing noted yet</span>
+    </div>
+    <div class="row">
+      <textarea id="input" rows="1" placeholder="I'm grateful for…" maxlength="600"></textarea>
+      <button class="add-btn" id="addBtn">Add</button>
+    </div>
+    <div class="cat-pick" id="catPick"></div>
+    <div class="compose-foot">
+      <span class="count-note" id="streakNote"></span>
+    </div>
+  </section>
+
+  <!-- category bar -->
+  <section class="catbar">
+    <div class="catbar-title">By kind &middot; tap to filter</div>
+    <div class="cats" id="cats"></div>
+  </section>
+
+  <!-- toolbar -->
+  <div class="toolbar">
+    <div class="filter-state" id="filterState"></div>
+    <div class="exports">
+      <button class="ex" id="exPdf">Save PDF</button>
+      <button class="ex" id="exImg">Save image</button>
+      <button class="ex" id="exTxt">Save text</button>
+    </div>
+  </div>
+
+  <!-- entries -->
+  <section id="feed"></section>
+
+  <footer>
+    <span class="sprig">&#127807;</span>
+    <div class="wordmark">tend what you're grateful for</div>
+    Saved on this device. Yours alone.
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CATS = [
+  {id:'people',   name:'People',        color:'#e6c25a'},
+  {id:'health',   name:'Health & body', color:'#3bbd86'},
+  {id:'moments',  name:'Small moments', color:'#f0d36a'},
+  {id:'growth',   name:'Growth',        color:'#62cf7a'},
+  {id:'flow',     name:'Flow',          color:'#48c9c0'},
+  {id:'nature',   name:'Nature',        color:'#34c4a0'},
+  {id:'work',     name:'Work & craft',  color:'#d6b23a'},
+  {id:'comfort',  name:'Comfort',       color:'#9bd860'},
+  {id:'other',    name:'Other',         color:'#c2c879'},
+];
+const catById = id => CATS.find(c=>c.id===id) || CATS[CATS.length-1];
+
+const KEY='tended.entries.v1';
+let entries = load();
+let selectedCat = 'people';
+let filter = null; // category id or null
+
+function load(){ try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []} }
+function save(){ try{localStorage.setItem(KEY,JSON.stringify(entries))}catch(e){} }
+
+function todayKey(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function fmtDayKey(k){
+  const [y,m,d]=k.split('-').map(Number);
+  const dt=new Date(y,m-1,d);
+  return {
+    num:d,
+    wk:dt.toLocaleDateString(undefined,{weekday:'long'}),
+    mo:dt.toLocaleDateString(undefined,{month:'long',year:'numeric'}),
+    full:dt.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})
+  };
+}
+
+/* ---- compose UI ---- */
+function renderCatPick(){
+  const el=document.getElementById('catPick');
+  el.innerHTML='';
+  CATS.forEach(c=>{
+    const b=document.createElement('button');
+    b.className='chip'+(c.id===selectedCat?' on':'');
+    b.innerHTML=`<span class="dot" style="background:${c.color}"></span>${c.name}`;
+    b.onclick=()=>{selectedCat=c.id;renderCatPick();};
+    el.appendChild(b);
+  });
+}
+
+function add(){
+  const ta=document.getElementById('input');
+  const txt=ta.value.trim();
+  if(!txt) {ta.focus();return;}
+  const now=new Date();
+  entries.push({id:Date.now()+''+Math.random().toString(36).slice(2,6),text:txt,cat:selectedCat,day:todayKey(),ts:now.toISOString()});
+  save();
+  ta.value='';autoGrow(ta);ta.focus();
+  renderAll();
+  toast('Noted. '+countToday()+' today.');
+}
+
+function countToday(){ const t=todayKey(); return entries.filter(e=>e.day===t).length; }
+
+/* ---- category tiles ---- */
+function renderCats(){
+  const el=document.getElementById('cats');
+  el.innerHTML='';
+  const counts={};
+  entries.forEach(e=>counts[e.cat]=(counts[e.cat]||0)+1);
+  const sorted=[...CATS].sort((a,b)=>(counts[b.id]||0)-(counts[a.id]||0));
+  sorted.forEach(c=>{
+    const n=counts[c.id]||0;
+    const t=document.createElement('button');
+    t.className='cat-tile'+(filter===c.id?' active':'');
+    t.innerHTML=`<span class="bar" style="background:${c.color}"></span>
+      <span class="nm"><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${c.color}"></span>${c.name}</span>
+      <span class="ct">${n}<small> ${n===1?'note':'notes'}</small></span>`;
+    t.onclick=()=>{ filter = (filter===c.id?null:c.id); renderAll(); };
+    el.appendChild(t);
+  });
+}
+
+/* ---- feed ---- */
+function visibleEntries(){
+  let list=[...entries];
+  if(filter) list=list.filter(e=>e.cat===filter);
+  return list;
+}
+function renderFeed(){
+  const feed=document.getElementById('feed');
+  feed.innerHTML='';
+  const list=visibleEntries();
+  if(list.length===0){
+    feed.innerHTML=`<div class="empty"><span class="leaf">&#127807;</span><p>${filter?'Nothing in this kind yet.':'Your journal is empty. Add your first gratitude above.'}</p></div>`;
+    return;
+  }
+  const byDay={};
+  list.forEach(e=>{ (byDay[e.day]=byDay[e.day]||[]).push(e); });
+  const days=Object.keys(byDay).sort((a,b)=>b.localeCompare(a));
+  days.forEach(dk=>{
+    const f=fmtDayKey(dk);
+    const dayEl=document.createElement('div');
+    dayEl.className='day';
+    const items=byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts));
+    dayEl.innerHTML=`<div class="day-head">
+      <span class="d-num">${f.num}</span>
+      <span class="d-rest"><span class="d-wk">${f.wk}</span><span class="d-mo">${f.mo}</span></span>
+      <span class="d-count">${items.length} ${items.length===1?'note':'notes'}</span>
+    </div>`;
+    items.forEach(e=>{
+      const c=catById(e.cat);
+      const row=document.createElement('div');
+      row.className='entry';
+      const time=new Date(e.ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+      row.innerHTML=`<span class="swatch" style="background:${c.color}"></span>
+        <div class="body">
+          <div class="txt"></div>
+          <div class="meta"><span class="ctag" style="color:${c.color}">${c.name}</span> &middot; ${time}</div>
+        </div>
+        <button class="del" title="Remove">remove</button>`;
+      row.querySelector('.txt').textContent=e.text;
+      row.querySelector('.del').onclick=()=>{ entries=entries.filter(x=>x.id!==e.id); save(); renderAll(); toast('Removed.'); };
+      dayEl.appendChild(row);
+    });
+    feed.appendChild(dayEl);
+  });
+}
+
+/* ---- toolbar / filter state ---- */
+function renderToolbar(){
+  const el=document.getElementById('filterState');
+  const total=entries.length;
+  if(filter){
+    const c=catById(filter);
+    const n=entries.filter(e=>e.cat===filter).length;
+    el.innerHTML=`Showing <b style="color:${c.color}">${c.name}</b> — ${n} ${n===1?'note':'notes'} <button class="clear" id="clearF">show all</button>`;
+    document.getElementById('clearF').onclick=()=>{filter=null;renderAll();};
+  } else {
+    el.innerHTML=`<b>${total}</b> ${total===1?'gratitude':'gratitudes'} across <b>${new Set(entries.map(e=>e.day)).size}</b> ${new Set(entries.map(e=>e.day)).size===1?'day':'days'}`;
+  }
+}
+
+/* ---- header progress ---- */
+function renderHeader(){
+  document.getElementById('todayLabel').textContent=fmtDayKey(todayKey()).full;
+  const n=countToday();
+  const p=document.getElementById('todayProgress');
+  if(n===0) p.textContent='nothing noted yet';
+  else if(n<3) p.textContent=`${n} of 3 noted — ${3-n} to go`;
+  else p.textContent=`${n} noted today \u2713`;
+  // streak
+  const note=document.getElementById('streakNote');
+  const s=streak();
+  note.textContent = s>1 ? `\u{1F33F} ${s}-day streak. Keep tending it.` : (n>0?'A good start.':'');
+}
+function streak(){
+  const days=new Set(entries.map(e=>e.day));
+  let s=0; const d=new Date();
+  // allow today to be empty without breaking streak start
+  if(!days.has(keyOf(d))) d.setDate(d.getDate()-1);
+  while(days.has(keyOf(d))){ s++; d.setDate(d.getDate()-1); }
+  return s;
+}
+function keyOf(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+function renderAll(){ renderCats(); renderFeed(); renderToolbar(); renderHeader(); }
+
+/* ---- exports ---- */
+function exportScope(){
+  const list=visibleEntries();
+  const label = filter ? catById(filter).name : 'All gratitudes';
+  return {list,label};
+}
+function buildText(){
+  const {list,label}=exportScope();
+  const byDay={}; list.forEach(e=>(byDay[e.day]=byDay[e.day]||[]).push(e));
+  const days=Object.keys(byDay).sort((a,b)=>b.localeCompare(a));
+  let out=`TENDED — a gratitude journal\n${label}\nExported ${new Date().toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}\n${'='.repeat(40)}\n\n`;
+  days.forEach(dk=>{
+    out+=fmtDayKey(dk).full+'\n';
+    byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts)).forEach(e=>{ out+=`  \u2022 ${e.text}  [${catById(e.cat).name}]\n`; });
+    out+='\n';
+  });
+  return out;
+}
+function saveText(){
+  const blob=new Blob([buildText()],{type:'text/plain'});
+  download(blob, fileName('txt'));
+  toast('Text saved.');
+}
+function fileName(ext){
+  const scope=filter?catById(filter).name.toLowerCase().replace(/[^a-z]+/g,'-'):'all';
+  return `tended-${scope}-${todayKey()}.${ext}`;
+}
+function download(blob,name){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+function savePdf(){
+  const {list,label}=exportScope();
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'pt',format:'letter'});
+  const W=doc.internal.pageSize.getWidth(), M=56;
+  let y=70;
+  doc.setFont('times','italic');doc.setFontSize(13);doc.setTextColor(120,110,90);
+  doc.text('Tended',M,y);
+  doc.setFont('times','normal');doc.setFontSize(26);doc.setTextColor(43,38,32);
+  y+=30;doc.text('A gratitude journal',M,y);
+  doc.setFont('times','italic');doc.setFontSize(12);doc.setTextColor(120,110,90);
+  y+=20;doc.text(`${label}  \u00B7  exported ${new Date().toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}`,M,y);
+  doc.setDrawColor(210,200,180);y+=14;doc.line(M,y,W-M,y);y+=26;
+
+  const byDay={}; list.forEach(e=>(byDay[e.day]=byDay[e.day]||[]).push(e));
+  const days=Object.keys(byDay).sort((a,b)=>b.localeCompare(a));
+  days.forEach(dk=>{
+    if(y>720){doc.addPage();y=70;}
+    doc.setFont('times','bold');doc.setFontSize(13);doc.setTextColor(156,122,22);
+    doc.text(fmtDayKey(dk).full,M,y);y+=20;
+    byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts)).forEach(e=>{
+      const c=catById(e.cat);
+      const rgb=hexRgb(c.color);
+      const lines=doc.splitTextToSize(e.text,W-M*2-26);
+      const blockH=lines.length*16+8;
+      if(y+blockH>740){doc.addPage();y=70;}
+      doc.setFillColor(rgb[0],rgb[1],rgb[2]);
+      doc.circle(M+5,y-4,3,'F');
+      doc.setFont('times','normal');doc.setFontSize(13);doc.setTextColor(43,38,32);
+      doc.text(lines,M+18,y);
+      y+=lines.length*16;
+      doc.setFont('times','italic');doc.setFontSize(10);doc.setTextColor(rgb[0],rgb[1],rgb[2]);
+      doc.text(c.name,M+18,y);y+=20;
+    });
+    y+=10;
+  });
+  doc.save(fileName('pdf'));
+  toast('PDF saved.');
+}
+function hexRgb(h){h=h.replace('#','');return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
+
+async function saveImage(){
+  toast('Rendering image…');
+  const {list,label}=exportScope();
+  const card=document.createElement('div');
+  card.style.cssText='position:fixed;left:-9999px;top:0;width:680px;background:#f7f3e6;padding:44px;font-family:Georgia,serif;color:#1c2419';
+  const byDay={}; list.forEach(e=>(byDay[e.day]=byDay[e.day]||[]).push(e));
+  const days=Object.keys(byDay).sort((a,b)=>b.localeCompare(a));
+  let html=`<div style="font:600 12px Georgia;letter-spacing:.4em;text-transform:uppercase;color:#0f7a52">Tended</div>
+    <div style="font-size:34px;margin:4px 0 2px">A gratitude journal</div>
+    <div style="font-style:italic;color:#6b6253;font-size:14px;margin-bottom:18px">${label} &middot; ${new Date().toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}</div>
+    <div style="height:2px;background:linear-gradient(90deg,#4d6b3e,#c79a30);margin-bottom:22px;border-radius:2px"></div>`;
+  days.forEach(dk=>{
+    html+=`<div style="color:#9c7a16;font-weight:bold;font-size:16px;margin:16px 0 8px">${fmtDayKey(dk).full}</div>`;
+    byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts)).forEach(e=>{
+      const c=catById(e.cat);
+      const esc=e.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      html+=`<div style="display:flex;gap:10px;margin:7px 0;align-items:flex-start">
+        <span style="width:9px;height:9px;border-radius:50%;background:${c.color};margin-top:7px;flex-shrink:0"></span>
+        <div><div style="font-size:16px;line-height:1.45">${esc}</div>
+        <div style="font-size:11px;font-style:italic;color:${c.color}">${c.name}</div></div></div>`;
+    });
+  });
+  card.innerHTML=html;
+  document.body.appendChild(card);
+  try{
+    const canvas=await html2canvas(card,{scale:2,backgroundColor:'#f7f3e6'});
+    canvas.toBlob(b=>{download(b,fileName('png'));toast('Image saved.');});
+  }catch(err){toast('Could not render image.');}
+  finally{card.remove();}
+}
+
+/* ---- helpers ---- */
+function autoGrow(ta){ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,200)+'px';}
+let toastT;
+function toast(msg){
+  const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+/* ---- wire up ---- */
+const inp=document.getElementById('input');
+inp.addEventListener('input',()=>autoGrow(inp));
+inp.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();add();} });
+document.getElementById('addBtn').onclick=add;
+document.getElementById('exPdf').onclick=savePdf;
+document.getElementById('exImg').onclick=saveImage;
+document.getElementById('exTxt').onclick=saveText;
+
+renderCatPick();
+renderAll();
+inp.focus();
+</script>
+</body>
+</html>
