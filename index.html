@@ -146,27 +146,41 @@
   .ex:hover{background:var(--gold);color:#06321f}
 
   /* days / entries */
-  .day{margin:24px 0}
+  .day{margin:14px 0}
   .day-head{
-    display:flex;align-items:baseline;gap:12px;
-    padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:14px;
+    display:flex;align-items:center;gap:12px;width:100%;
+    font-family:inherit;text-align:left;cursor:pointer;
+    background:var(--card);border:1px solid var(--line-dark);border-radius:14px;
+    padding:12px 16px;transition:border-color .12s,box-shadow .12s;
+    box-shadow:0 8px 20px -18px var(--shadow);
   }
-  .day-head .d-num{font-family:"Iowan Old Style",Georgia,serif;font-size:36px;font-weight:400;line-height:1;color:var(--gold-deep)}
+  .day-head:hover{border-color:var(--emerald)}
+  .day.open .day-head{border-bottom-left-radius:0;border-bottom-right-radius:0}
+  .day-head .chevron{font-size:13px;color:var(--emerald);width:14px;flex-shrink:0;line-height:1}
+  .day-head .d-num{font-family:"Iowan Old Style",Georgia,serif;font-size:30px;font-weight:400;line-height:1;color:var(--gold-deep)}
   .day-head .d-rest{display:flex;flex-direction:column}
-  .day-head .d-wk{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft)}
-  .day-head .d-mo{font-size:16px;font-weight:600}
-  .day-head .d-count{margin-left:auto;font-size:13px;font-style:italic;color:var(--ink-soft)}
+  .day-head .d-wk{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--card-ink-soft)}
+  .day-head .d-mo{font-size:15px;font-weight:600;color:var(--card-ink)}
+  .day-head .d-count{margin-left:auto;font-size:13px;font-style:italic;color:var(--card-ink-soft)}
+
+  .day-items{
+    background:var(--card);border:1px solid var(--line-dark);border-top:none;
+    border-bottom-left-radius:14px;border-bottom-right-radius:14px;
+    padding:4px 16px 8px;
+  }
 
   .entry{
-    display:flex;gap:13px;padding:12px 4px;border-bottom:1px dashed var(--line);
+    display:flex;gap:13px;padding:12px 0;border-bottom:1px dashed var(--line-dark);
     align-items:flex-start;
   }
   .entry:last-child{border-bottom:none}
-  .entry .swatch{width:10px;height:10px;border-radius:50%;margin-top:8px;flex-shrink:0}
+  .entry .swatches{display:flex;flex-direction:column;gap:3px;margin-top:8px;flex-shrink:0}
+  .entry .swatch{width:10px;height:10px;border-radius:50%}
   .entry .body{flex:1}
-  .entry .txt{font-size:18px;line-height:1.55;color:var(--ink)}
-  .entry .meta{font-size:12px;color:var(--ink-soft);margin-top:3px;letter-spacing:.02em}
+  .entry .txt{font-size:17px;line-height:1.5;color:var(--card-ink)}
+  .entry .meta{font-size:12px;color:var(--card-ink-soft);margin-top:3px;letter-spacing:.02em}
   .entry .meta .ctag{font-weight:600}
+  .entry .meta .tagsep{color:var(--card-ink-soft);margin:0 4px;font-weight:400}
   .entry .del{
     opacity:0;font-family:inherit;font-size:12px;color:var(--clay);background:none;
     border:none;cursor:pointer;padding:4px 6px;transition:opacity .15s;flex-shrink:0;
@@ -292,6 +306,8 @@ const CATS = [
   {id:'other',    name:'Other',         color:'#c2c879'},
 ];
 const catById = id => CATS.find(c=>c.id===id) || CATS[CATS.length-1];
+// an entry's categories as an array (handles old single string + new comma-joined)
+const catsOf = e => (e.cat||'other').split(',').map(s=>s.trim()).filter(Boolean);
 
 /* ---- Supabase sync (per-user, magic-link sign-in) ---- */
 const SB_URL='https://tfukuaqtkbzdjssanrly.supabase.co';
@@ -302,7 +318,7 @@ let sb=null, online=false, currentUser=null;
 try{ sb=window.supabase.createClient(SB_URL,SB_KEY); }catch(e){ sb=null; }
 
 let entries = load();           // start from local cache for instant render
-let selectedCat = 'people';
+let selectedCats = new Set(['people']);
 let filter = null;
 
 function load(){ try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []} }
@@ -413,9 +429,16 @@ function renderCatPick(){
   el.innerHTML='';
   CATS.forEach(c=>{
     const b=document.createElement('button');
-    b.className='chip'+(c.id===selectedCat?' on':'');
+    b.className='chip'+(selectedCats.has(c.id)?' on':'');
     b.innerHTML=`<span class="dot" style="background:${c.color}"></span>${c.name}`;
-    b.onclick=()=>{selectedCat=c.id;renderCatPick();};
+    b.onclick=()=>{
+      if(selectedCats.has(c.id)){
+        if(selectedCats.size>1) selectedCats.delete(c.id); // keep at least one
+      } else {
+        selectedCats.add(c.id);
+      }
+      renderCatPick();
+    };
     el.appendChild(b);
   });
 }
@@ -426,7 +449,9 @@ async function add(){
   if(!txt) {ta.focus();return;}
   const now=new Date();
   const tempId='local-'+Date.now()+Math.random().toString(36).slice(2,6);
-  const row={id:tempId,text:txt,cat:selectedCat,day:todayKey(),ts:now.toISOString()};
+  // preserve CATS order so dots/tags display consistently
+  const cats=CATS.filter(c=>selectedCats.has(c.id)).map(c=>c.id);
+  const row={id:tempId,text:txt,cat:cats.join(','),day:todayKey(),ts:now.toISOString()};
   entries.push(row);
   cacheLocal();
   ta.value='';autoGrow(ta);ta.focus();
@@ -444,7 +469,7 @@ function renderCats(){
   const el=document.getElementById('cats');
   el.innerHTML='';
   const counts={};
-  entries.forEach(e=>counts[e.cat]=(counts[e.cat]||0)+1);
+  entries.forEach(e=>catsOf(e).forEach(id=>counts[id]=(counts[id]||0)+1));
   const sorted=[...CATS].sort((a,b)=>(counts[b.id]||0)-(counts[a.id]||0));
   sorted.forEach(c=>{
     const n=counts[c.id]||0;
@@ -461,9 +486,11 @@ function renderCats(){
 /* ---- feed ---- */
 function visibleEntries(){
   let list=[...entries];
-  if(filter) list=list.filter(e=>e.cat===filter);
+  if(filter) list=list.filter(e=>catsOf(e).includes(filter));
   return list;
 }
+let collapsedDays = null; // Set of day keys that are collapsed; null = init default
+
 function renderFeed(){
   const feed=document.getElementById('feed');
   feed.innerHTML='';
@@ -475,31 +502,56 @@ function renderFeed(){
   const byDay={};
   list.forEach(e=>{ (byDay[e.day]=byDay[e.day]||[]).push(e); });
   const days=Object.keys(byDay).sort((a,b)=>b.localeCompare(a));
+
+  // first render: newest day open, the rest collapsed
+  if(collapsedDays===null){
+    collapsedDays=new Set(days.slice(1));
+  }
+
   days.forEach(dk=>{
     const f=fmtDayKey(dk);
-    const dayEl=document.createElement('div');
-    dayEl.className='day';
     const items=byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts));
-    dayEl.innerHTML=`<div class="day-head">
+    const isOpen=!collapsedDays.has(dk);
+    const dayEl=document.createElement('div');
+    dayEl.className='day'+(isOpen?' open':' collapsed');
+
+    const head=document.createElement('button');
+    head.className='day-head';
+    head.setAttribute('aria-expanded',isOpen?'true':'false');
+    head.innerHTML=`
+      <span class="chevron">${isOpen?'&#9662;':'&#9656;'}</span>
       <span class="d-num">${f.num}</span>
       <span class="d-rest"><span class="d-wk">${f.wk}</span><span class="d-mo">${f.mo}</span></span>
-      <span class="d-count">${items.length} ${items.length===1?'note':'notes'}</span>
-    </div>`;
+      <span class="d-count">${items.length} ${items.length===1?'note':'notes'}</span>`;
+    head.onclick=()=>{
+      if(collapsedDays.has(dk)) collapsedDays.delete(dk); else collapsedDays.add(dk);
+      renderFeed();
+    };
+    dayEl.appendChild(head);
+
+    const wrap=document.createElement('div');
+    wrap.className='day-items';
+    if(!isOpen) wrap.style.display='none';
+
     items.forEach(e=>{
-      const c=catById(e.cat);
+      const ids=catsOf(e);
+      const cobjs=ids.map(catById);
       const row=document.createElement('div');
       row.className='entry';
       const time=new Date(e.ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
-      row.innerHTML=`<span class="swatch" style="background:${c.color}"></span>
+      const dots=cobjs.map(c=>`<span class="swatch" style="background:${c.color}"></span>`).join('');
+      const tags=cobjs.map(c=>`<span class="ctag" style="color:${c.color}">${c.name}</span>`).join('<span class="tagsep">+</span>');
+      row.innerHTML=`<span class="swatches">${dots}</span>
         <div class="body">
           <div class="txt"></div>
-          <div class="meta"><span class="ctag" style="color:${c.color}">${c.name}</span> &middot; ${time}</div>
+          <div class="meta">${tags} &middot; ${time}</div>
         </div>
         <button class="del" title="Remove">remove</button>`;
       row.querySelector('.txt').textContent=e.text;
       row.querySelector('.del').onclick=()=>{ const rid=e.id; entries=entries.filter(x=>x.id!==rid); cacheLocal(); renderAll(); toast('Removed.'); cloudDelete(rid); };
-      dayEl.appendChild(row);
+      wrap.appendChild(row);
     });
+    dayEl.appendChild(wrap);
     feed.appendChild(dayEl);
   });
 }
@@ -510,7 +562,7 @@ function renderToolbar(){
   const total=entries.length;
   if(filter){
     const c=catById(filter);
-    const n=entries.filter(e=>e.cat===filter).length;
+    const n=entries.filter(e=>catsOf(e).includes(filter)).length;
     el.innerHTML=`Showing <b style="color:${c.color}">${c.name}</b> — ${n} ${n===1?'note':'notes'} <button class="clear" id="clearF">show all</button>`;
     document.getElementById('clearF').onclick=()=>{filter=null;renderAll();};
   } else {
@@ -556,7 +608,7 @@ function buildText(){
   let out=`TENDED — a gratitude journal\n${label}\nExported ${new Date().toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}\n${'='.repeat(40)}\n\n`;
   days.forEach(dk=>{
     out+=fmtDayKey(dk).full+'\n';
-    byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts)).forEach(e=>{ out+=`  \u2022 ${e.text}  [${catById(e.cat).name}]\n`; });
+    byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts)).forEach(e=>{ out+=`  \u2022 ${e.text}  [${catsOf(e).map(id=>catById(id).name).join(', ')}]\n`; });
     out+='\n';
   });
   return out;
@@ -596,7 +648,8 @@ function savePdf(){
     doc.setFont('times','bold');doc.setFontSize(13);doc.setTextColor(156,122,22);
     doc.text(fmtDayKey(dk).full,M,y);y+=20;
     byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts)).forEach(e=>{
-      const c=catById(e.cat);
+      const cobjs=catsOf(e).map(catById);
+      const c=cobjs[0];
       const rgb=hexRgb(c.color);
       const lines=doc.splitTextToSize(e.text,W-M*2-26);
       const blockH=lines.length*16+8;
@@ -607,7 +660,7 @@ function savePdf(){
       doc.text(lines,M+18,y);
       y+=lines.length*16;
       doc.setFont('times','italic');doc.setFontSize(10);doc.setTextColor(rgb[0],rgb[1],rgb[2]);
-      doc.text(c.name,M+18,y);y+=20;
+      doc.text(cobjs.map(o=>o.name).join(' + '),M+18,y);y+=20;
     });
     y+=10;
   });
@@ -630,12 +683,15 @@ async function saveImage(){
   days.forEach(dk=>{
     html+=`<div style="color:#9c7a16;font-weight:bold;font-size:16px;margin:16px 0 8px">${fmtDayKey(dk).full}</div>`;
     byDay[dk].sort((a,b)=>a.ts.localeCompare(b.ts)).forEach(e=>{
-      const c=catById(e.cat);
+      const cobjs=catsOf(e).map(catById);
+      const c=cobjs[0];
       const esc=e.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      html+=`<div style="display:flex;gap:10px;margin:7px 0;align-items:flex-start">
-        <span style="width:9px;height:9px;border-radius:50%;background:${c.color};margin-top:7px;flex-shrink:0"></span>
-        <div><div style="font-size:16px;line-height:1.45">${esc}</div>
-        <div style="font-size:11px;font-style:italic;color:${c.color}">${c.name}</div></div></div>`;
+      const dots=cobjs.map(o=>`<span style="width:9px;height:9px;border-radius:50%;background:${o.color};flex-shrink:0;margin-top:7px"></span>`).join('');
+      const names=cobjs.map(o=>`<span style="color:${o.color}">${o.name}</span>`).join(' + ');
+      html+=`<div style="display:flex;gap:6px;margin:7px 0;align-items:flex-start">
+        ${dots}
+        <div style="margin-left:4px"><div style="font-size:16px;line-height:1.45">${esc}</div>
+        <div style="font-size:11px;font-style:italic">${names}</div></div></div>`;
     });
   });
   card.innerHTML=html;
