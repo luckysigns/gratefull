@@ -310,8 +310,8 @@ const catById = id => CATS.find(c=>c.id===id) || CATS[CATS.length-1];
 const catsOf = e => (e.cat||'other').split(',').map(s=>s.trim()).filter(Boolean);
 
 /* ---- Supabase sync (per-user, magic-link sign-in) ---- */
-const SB_URL='https://ywjtbzxfdudrqsvsslzs.supabase.co';
-const SB_KEY='sb_publishable_Vt5ul1fZGuwxG8zq_ejyNw_kJackpiu';
+const SB_URL='https://tfukuaqtkbzdjssanrly.supabase.co';
+const SB_KEY='sb_publishable_QXHauL9k0IEcPWKH7LsjTg_6mMzzGYy';
 const KEY='tended.entries.v1';
 let sb=null, online=false, currentUser=null;
 
@@ -369,7 +369,7 @@ async function signOut(){ if(sb) await sb.auth.signOut(); }
 async function pull(){
   if(!sb||!online) return;
   try{
-    const { data, error } = await sb.from('tended_entries')
+    const { data, error } = await sb.from('entries')
       .select('id,text,cat,day,ts').order('ts',{ascending:true});
     if(error) throw error;
     entries = (data||[]).map(r=>({id:r.id,text:r.text,cat:r.cat,day:r.day,ts:r.ts}));
@@ -381,7 +381,7 @@ async function pull(){
 async function cloudInsert(row){
   if(!sb||!online) return null;
   try{
-    const { data, error } = await sb.from('tended_entries')
+    const { data, error } = await sb.from('entries')
       .insert({text:row.text,cat:row.cat,day:row.day,ts:row.ts})
       .select('id').single();
     if(error) throw error;
@@ -391,7 +391,7 @@ async function cloudInsert(row){
 
 async function cloudDelete(id){
   if(!sb||!online) return;
-  try{ await sb.from('tended_entries').delete().eq('id',id); }
+  try{ await sb.from('entries').delete().eq('id',id); }
   catch(err){ setSyncDot(false); }
 }
 
