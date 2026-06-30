@@ -357,7 +357,7 @@ async function sendMagicLink(){
   msg.textContent='Sending…';
   try{
     const { error } = await sb.auth.signInWithOtp({
-      email, options:{ emailRedirectTo: window.location.origin + window.location.pathname }
+      email, options:{ emailRedirectTo: 'https://gratefull-seven.vercel.app/' }
     });
     if(error) throw error;
     msg.innerHTML='Check your email and tap the link to sign in. You can close this tab.';
